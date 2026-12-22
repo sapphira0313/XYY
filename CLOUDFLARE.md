@@ -15,7 +15,8 @@ database, apply the schema, and bind it to the Pages project before deploying:
 3. Apply the schema to that database:
 
    ```sh
-   npx wrangler d1 migrations apply zhiniao-navigation --remote
+   npx wrangler d1 execute zhiniao-navigation --remote \
+     --file=./migrations/0001_create_navigation_state.sql
    ```
 
 4. Trigger a new Pages deployment. Pages Functions are deployed from the
