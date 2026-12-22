@@ -1,4 +1,4 @@
-(() => {
+(async () => {
   const sections = [
     ["home", "主页"],
     ["translate", "翻译"],
@@ -197,6 +197,52 @@
     }
   };
   let edits = readEdits();
+  let cloudStatus = { state: "loading", message: "正在连接 Cloudflare Pages…" };
+  const setCloudStatus = (state, message) => {
+    cloudStatus = { state, message };
+    const status = document.querySelector(".navigation-cloud-status");
+    if (!status) return;
+    status.dataset.state = state;
+    status.textContent = message;
+    status.title = message;
+  };
+  let cloudSaveQueue = Promise.resolve();
+  const requestCloudSave = () => {
+    const body = JSON.stringify({ edits });
+    cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
+      const response = await fetch("/api/navigation", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || `Cloudflare Pages returned ${response.status}.`);
+      }
+    });
+    return cloudSaveQueue;
+  };
+  try {
+    const response = await fetch("/api/navigation", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      throw new Error(`Cloudflare Pages returned ${response.status}.`);
+    }
+    const remote = await response.json();
+    if (remote.edits) {
+      edits = remote.edits;
+      localStorage.setItem(editsStorageKey, JSON.stringify(edits));
+    } else if (localStorage.getItem(editsStorageKey)) {
+      await requestCloudSave();
+    }
+    setCloudStatus("saved", "已连接 Cloudflare Pages");
+  } catch (error) {
+    console.error("Could not load navigation data from Cloudflare Pages:", error);
+    setCloudStatus("offline", "云端未连接，使用本机缓存");
+  }
 
   sections.forEach(([id], index) => {
     if (edits.sections[id]) sections[index][1] = edits.sections[id];
@@ -365,15 +411,27 @@
     return button;
   };
 
-  const saveStructure = (onError) => {
+  const saveStructure = async (onError) => {
+    let localSaved = false;
     try {
       saveEdits();
-      return true;
+      localSaved = true;
     } catch (error) {
-      console.error("Failed to save navigation structure:", error);
-      onError?.("保存失败，请检查浏览器存储权限后重试。");
-      return false;
+      console.error("Failed to save navigation locally:", error);
     }
+
+    try {
+      await requestCloudSave();
+      setCloudStatus("saved", "已保存至 Cloudflare Pages");
+    } catch (error) {
+      console.error("Failed to save navigation to Cloudflare Pages:", error);
+      setCloudStatus("local", "云端保存失败，仅保存在此设备");
+      if (!localSaved) {
+        onError?.("本机和 Cloudflare Pages 均未能保存，请稍后重试。");
+        return false;
+      }
+    }
+    return true;
   };
 
   const wrapSiteCards = (root) => {
@@ -388,13 +446,13 @@
       grid.querySelectorAll(".nav-card-shell").forEach((shell) => {
         const site = shell.querySelector(":scope > .nav-item");
         if (!site || shell.querySelector(".nav-card-delete")) return;
-        const button = makeIconButton("删除图标", "nav-card-delete", () => {
+        const button = makeIconButton("删除图标", "nav-card-delete", async () => {
           const name = site.querySelector(".nav-name")?.textContent.trim() || "此图标";
           if (!window.confirm(`删除“${name}”？`)) return;
           const key = sectionKeyForSite(site);
           const alreadyDeleted = edits.deletedSites.includes(key);
           if (!alreadyDeleted) edits.deletedSites.push(key);
-          if (!saveStructure()) {
+          if (!await saveStructure()) {
             if (!alreadyDeleted) edits.deletedSites.pop();
             return;
           }
@@ -580,7 +638,7 @@
       }),
     );
     error.textContent = "";
-    form.onsubmit = (event) => {
+    form.onsubmit = async (event) => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(form).entries());
       const name = String(data.name || "").trim();
@@ -596,7 +654,7 @@
         sectionIconColors[id] = "#5961f9";
         sectionIcons[id] = "M3 7h18M5 7V5h14v2m-14 0v12h14V7";
         edits.sections[id] = name;
-        if (!saveStructure((message) => { error.textContent = message; })) {
+        if (!await saveStructure((message) => { error.textContent = message; })) {
           edits.customSections.pop();
           sections.pop();
           delete edits.sections[id];
@@ -643,7 +701,7 @@
             url,
             icon,
           });
-          if (!saveStructure((message) => { error.textContent = message; })) {
+          if (!await saveStructure((message) => { error.textContent = message; })) {
             edits.customSites.pop();
             return;
           }
@@ -653,7 +711,7 @@
       }
 
       if (kind !== "new-section" && kind !== "new-site" &&
-        !saveStructure((message) => { error.textContent = message; })) return;
+        !await saveStructure((message) => { error.textContent = message; })) return;
       repair(document);
       editor.close();
     };
@@ -827,6 +885,14 @@
         toolbar.append(button);
         topSection.append(toolbar);
       }
+      let status = toolbar.querySelector(".navigation-cloud-status");
+      if (!status) {
+        status = document.createElement("span");
+        status.className = "navigation-cloud-status";
+        status.setAttribute("role", "status");
+        toolbar.prepend(status);
+      }
+      setCloudStatus(cloudStatus.state, cloudStatus.message);
     }
 
     const searchContainer = root.querySelector(".search-container");
@@ -907,11 +973,11 @@
       }
       if (actions && !actions.dataset.sectionId) {
         actions.dataset.sectionId = sectionId;
-        const deleteButton = makeIconButton("删除分组", "section-delete", () => {
+        const deleteButton = makeIconButton("删除分组", "section-delete", async () => {
             const name = section.querySelector("h3")?.textContent.trim() || "此分组";
             if (!window.confirm(`删除“${name}”及其中的所有图标？`)) return;
             edits.deletedSections.push(sectionId);
-            if (!saveStructure()) {
+            if (!await saveStructure()) {
               edits.deletedSections.pop();
               return;
             }

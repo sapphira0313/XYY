@@ -356,6 +356,36 @@ body {
   z-index: 65;
   top: 12px;
   right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.navigation-cloud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #647084;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.navigation-cloud-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d29a35;
+  content: "";
+}
+
+.navigation-cloud-status[data-state="saved"]::before {
+  background: #28a36a;
+}
+
+.navigation-cloud-status[data-state="offline"]::before,
+.navigation-cloud-status[data-state="local"]::before,
+.navigation-cloud-status[data-state="error"]::before {
+  background: #d05b56;
 }
 
 .navigation-add-site {
@@ -713,6 +743,12 @@ body {
   .navigation-toolbar {
     top: -48px;
     right: 10px;
+  }
+
+  .navigation-cloud-status {
+    width: 8px;
+    overflow: hidden;
+    font-size: 0;
   }
 
   #root::before {
