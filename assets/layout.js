@@ -197,6 +197,8 @@
     }
   };
   let edits = readEdits();
+  const writeTokenStorageKey = "zhiniaoNavigationWriteToken";
+  let pendingLocalUpload = false;
   let cloudStatus = { state: "loading", message: "正在连接 Cloudflare Pages…" };
   const setCloudStatus = (state, message) => {
     cloudStatus = { state, message };
@@ -210,15 +212,27 @@
   const requestCloudSave = () => {
     const body = JSON.stringify({ edits });
     cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
+      let token = sessionStorage.getItem(writeTokenStorageKey);
+      if (!token) {
+        token = window.prompt("请输入 Cloudflare 管理员写入令牌（仅保存在当前标签页）：")?.trim();
+        if (!token) throw new Error("已取消管理员授权。");
+        sessionStorage.setItem(writeTokenStorageKey, token);
+      }
       const response = await fetch("/api/navigation", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body,
         signal: AbortSignal.timeout(8000),
       });
+      if (response.status === 401) sessionStorage.removeItem(writeTokenStorageKey);
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
-        throw new Error(result.error || `Cloudflare Pages returned ${response.status}.`);
+        const error = new Error(result.error || `Cloudflare Pages returned ${response.status}.`);
+        error.status = response.status;
+        throw error;
       }
     });
     return cloudSaveQueue;
@@ -235,13 +249,20 @@
     if (remote.edits) {
       edits = remote.edits;
       localStorage.setItem(editsStorageKey, JSON.stringify(edits));
+      setCloudStatus("saved", "已从 Cloudflare Pages 读取最新数据");
     } else if (localStorage.getItem(editsStorageKey)) {
-      await requestCloudSave();
+      pendingLocalUpload = true;
+      setCloudStatus("pending", "本机数据待上传（点击同步）");
+    } else {
+      setCloudStatus("saved", "已连接 Cloudflare Pages");
     }
-    setCloudStatus("saved", "已连接 Cloudflare Pages");
   } catch (error) {
     console.error("Could not load navigation data from Cloudflare Pages:", error);
-    setCloudStatus("offline", "云端未连接，使用本机缓存");
+    pendingLocalUpload = Boolean(localStorage.getItem(editsStorageKey));
+    setCloudStatus(
+      pendingLocalUpload ? "pending" : "offline",
+      pendingLocalUpload ? "云端未连接（点击重试同步）" : "云端未连接，使用本机缓存",
+    );
   }
 
   sections.forEach(([id], index) => {
@@ -422,10 +443,17 @@
 
     try {
       await requestCloudSave();
+      pendingLocalUpload = false;
       setCloudStatus("saved", "已保存至 Cloudflare Pages");
     } catch (error) {
       console.error("Failed to save navigation to Cloudflare Pages:", error);
-      setCloudStatus("local", "云端保存失败，仅保存在此设备");
+      pendingLocalUpload = localSaved;
+      const message = error.status === 401
+        ? "管理员令牌无效，请重新授权"
+        : error.status === 503
+          ? "云端写入未配置令牌，仅保存在此设备"
+          : "云端保存失败，仅保存在此设备";
+      setCloudStatus(localSaved ? "pending" : "error", `${message}${localSaved ? "（点击重试）" : ""}`);
       if (!localSaved) {
         onError?.("本机和 Cloudflare Pages 均未能保存，请稍后重试。");
         return false;
@@ -887,9 +915,27 @@
       }
       let status = toolbar.querySelector(".navigation-cloud-status");
       if (!status) {
-        status = document.createElement("span");
+        status = document.createElement("button");
+        status.type = "button";
         status.className = "navigation-cloud-status";
-        status.setAttribute("role", "status");
+        status.addEventListener("click", async () => {
+          if (!pendingLocalUpload || status.disabled) return;
+          status.disabled = true;
+          try {
+            await requestCloudSave();
+            pendingLocalUpload = false;
+            setCloudStatus("saved", "本机数据已同步至 Cloudflare Pages");
+          } catch (error) {
+            const message = error.status === 401
+              ? "管理员令牌无效，请重新授权"
+              : error.status === 503
+                ? "云端写入未配置令牌"
+                : "上传失败，请稍后重试";
+            setCloudStatus("pending", `${message}（点击重试）`);
+          } finally {
+            status.disabled = false;
+          }
+        });
         toolbar.prepend(status);
       }
       setCloudStatus(cloudStatus.state, cloudStatus.message);

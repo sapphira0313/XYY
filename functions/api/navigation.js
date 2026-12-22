@@ -10,6 +10,19 @@ const jsonResponse = (body, status = 200) =>
     },
   });
 
+const isAuthorizedWrite = (request, token) => {
+  const authorization = request.headers.get("Authorization") || "";
+  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  const encoder = new TextEncoder();
+  const expectedBytes = encoder.encode(token);
+  const suppliedBytes = encoder.encode(supplied);
+  let difference = expectedBytes.length ^ suppliedBytes.length;
+  for (let index = 0; index < Math.max(expectedBytes.length, suppliedBytes.length); index += 1) {
+    difference |= (expectedBytes[index] || 0) ^ (suppliedBytes[index] || 0);
+  }
+  return difference === 0;
+};
+
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -70,6 +83,12 @@ export async function onRequestGet({ env }) {
 export async function onRequestPut({ request, env }) {
   if (!env.NAVIGATION_DB) {
     return jsonResponse({ error: "Cloudflare D1 binding NAVIGATION_DB is not configured." }, 503);
+  }
+  if (!env.NAVIGATION_WRITE_TOKEN || env.NAVIGATION_WRITE_TOKEN.length < 32) {
+    return jsonResponse({ error: "Cloudflare write authorization is not configured." }, 503);
+  }
+  if (!isAuthorizedWrite(request, env.NAVIGATION_WRITE_TOKEN)) {
+    return jsonResponse({ error: "A valid administrator write token is required." }, 401);
   }
   if (Number(request.headers.get("content-length") || 0) > MAX_PAYLOAD_BYTES) {
     return jsonResponse({ error: "Navigation data exceeds the 256 KB limit." }, 413);

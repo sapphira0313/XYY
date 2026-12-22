@@ -365,9 +365,21 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #647084;
   font-size: 11px;
   line-height: 1;
+  cursor: default;
+}
+
+.navigation-cloud-status:disabled {
+  opacity: .7;
+}
+
+.navigation-cloud-status[data-state="pending"] {
+  cursor: pointer;
 }
 
 .navigation-cloud-status::before {
