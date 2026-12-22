@@ -10,7 +10,7 @@ const jsonResponse = (body, status = 200) =>
     },
   });
 
-const isAuthorizedWrite = (request, token) => {
+const isAuthorized = (request, token) => {
   const authorization = request.headers.get("Authorization") || "";
   const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
   const encoder = new TextEncoder();
@@ -66,9 +66,15 @@ const isNavigationEdits = (value) =>
     typeof id === "string" && id.length <= 4096
   );
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
   if (!env.NAVIGATION_DB) {
     return jsonResponse({ error: "Cloudflare D1 binding NAVIGATION_DB is not configured." }, 503);
+  }
+  if (!env.NAVIGATION_WRITE_TOKEN || env.NAVIGATION_WRITE_TOKEN.length < 8) {
+    return jsonResponse({ error: "Cloudflare navigation password is not configured." }, 503);
+  }
+  if (!isAuthorized(request, env.NAVIGATION_WRITE_TOKEN)) {
+    return jsonResponse({ error: "A valid navigation password is required." }, 401);
   }
 
   const saved = await env.NAVIGATION_DB
@@ -84,11 +90,11 @@ export async function onRequestPut({ request, env }) {
   if (!env.NAVIGATION_DB) {
     return jsonResponse({ error: "Cloudflare D1 binding NAVIGATION_DB is not configured." }, 503);
   }
-  if (!env.NAVIGATION_WRITE_TOKEN || env.NAVIGATION_WRITE_TOKEN.length < 32) {
-    return jsonResponse({ error: "Cloudflare write authorization is not configured." }, 503);
+  if (!env.NAVIGATION_WRITE_TOKEN || env.NAVIGATION_WRITE_TOKEN.length < 8) {
+    return jsonResponse({ error: "Cloudflare navigation password is not configured." }, 503);
   }
-  if (!isAuthorizedWrite(request, env.NAVIGATION_WRITE_TOKEN)) {
-    return jsonResponse({ error: "A valid administrator write token is required." }, 401);
+  if (!isAuthorized(request, env.NAVIGATION_WRITE_TOKEN)) {
+    return jsonResponse({ error: "A valid navigation password is required." }, 401);
   }
   if (Number(request.headers.get("content-length") || 0) > MAX_PAYLOAD_BYTES) {
     return jsonResponse({ error: "Navigation data exceeds the 256 KB limit." }, 413);

@@ -197,7 +197,7 @@
     }
   };
   let edits = readEdits();
-  const writeTokenStorageKey = "zhiniaoNavigationWriteToken";
+  const writeTokenStorageKey = "zhiniaoNavigationPassword";
   let pendingLocalUpload = false;
   let cloudStatus = { state: "loading", message: "正在连接 Cloudflare Pages…" };
   const setCloudStatus = (state, message) => {
@@ -208,16 +208,20 @@
     status.textContent = message;
     status.title = message;
   };
+  const getNavigationPassword = () => {
+    let token = sessionStorage.getItem(writeTokenStorageKey);
+    if (!token) {
+      token = window.prompt("请输入导航密码（仅在当前标签页有效）：")?.trim();
+      if (!token) throw new Error("已取消密码验证。");
+      sessionStorage.setItem(writeTokenStorageKey, token);
+    }
+    return token;
+  };
   let cloudSaveQueue = Promise.resolve();
   const requestCloudSave = () => {
     const body = JSON.stringify({ edits });
     cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
-      let token = sessionStorage.getItem(writeTokenStorageKey);
-      if (!token) {
-        token = window.prompt("请输入 Cloudflare 管理员写入令牌（仅保存在当前标签页）：")?.trim();
-        if (!token) throw new Error("已取消管理员授权。");
-        sessionStorage.setItem(writeTokenStorageKey, token);
-      }
+      const token = getNavigationPassword();
       const response = await fetch("/api/navigation", {
         method: "PUT",
         headers: {
@@ -238,12 +242,18 @@
     return cloudSaveQueue;
   };
   try {
+    const token = getNavigationPassword();
     const response = await fetch("/api/navigation", {
       cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8000),
     });
+    if (response.status === 401) sessionStorage.removeItem(writeTokenStorageKey);
     if (!response.ok) {
-      throw new Error(`Cloudflare Pages returned ${response.status}.`);
+      const result = await response.json().catch(() => ({}));
+      const error = new Error(result.error || `Cloudflare Pages returned ${response.status}.`);
+      error.status = response.status;
+      throw error;
     }
     const remote = await response.json();
     if (remote.edits) {
@@ -260,8 +270,12 @@
     console.error("Could not load navigation data from Cloudflare Pages:", error);
     pendingLocalUpload = Boolean(localStorage.getItem(editsStorageKey));
     setCloudStatus(
-      pendingLocalUpload ? "pending" : "offline",
-      pendingLocalUpload ? "云端未连接（点击重试同步）" : "云端未连接，使用本机缓存",
+      error.status === 401 ? "error" : pendingLocalUpload ? "pending" : "offline",
+      error.status === 401
+        ? "密码错误，请刷新重试"
+        : pendingLocalUpload
+          ? "云端未连接（点击重试同步）"
+          : "云端未连接，使用本机缓存",
     );
   }
 
