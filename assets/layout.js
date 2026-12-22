@@ -211,7 +211,7 @@
   const getNavigationPassword = () => {
     let token = sessionStorage.getItem(writeTokenStorageKey);
     if (!token) {
-      token = window.prompt("请输入导航密码（仅在当前标签页有效）：")?.trim();
+      token = window.prompt("请输入写入密码（仅在当前标签页有效）：")?.trim();
       if (!token) throw new Error("已取消密码验证。");
       sessionStorage.setItem(writeTokenStorageKey, token);
     }
@@ -226,7 +226,7 @@
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          "X-Navigation-Password": token,
         },
         body,
         signal: AbortSignal.timeout(8000),
@@ -242,13 +242,10 @@
     return cloudSaveQueue;
   };
   try {
-    const token = getNavigationPassword();
     const response = await fetch("/api/navigation", {
       cache: "no-store",
-      headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8000),
     });
-    if (response.status === 401) sessionStorage.removeItem(writeTokenStorageKey);
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
       const error = new Error(result.error || `Cloudflare Pages returned ${response.status}.`);

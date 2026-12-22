@@ -10,11 +10,10 @@ const jsonResponse = (body, status = 200) =>
     },
   });
 
-const isAuthorized = (request, token) => {
-  const authorization = request.headers.get("Authorization") || "";
-  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+const checkPassword = (request, expected) => {
+  const supplied = request.headers.get("X-Navigation-Password") || "";
   const encoder = new TextEncoder();
-  const expectedBytes = encoder.encode(token);
+  const expectedBytes = encoder.encode(expected);
   const suppliedBytes = encoder.encode(supplied);
   let difference = expectedBytes.length ^ suppliedBytes.length;
   for (let index = 0; index < Math.max(expectedBytes.length, suppliedBytes.length); index += 1) {
@@ -66,15 +65,9 @@ const isNavigationEdits = (value) =>
     typeof id === "string" && id.length <= 4096
   );
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ env }) {
   if (!env.NAVIGATION_DB) {
     return jsonResponse({ error: "Cloudflare D1 binding NAVIGATION_DB is not configured." }, 503);
-  }
-  if (!env.NAVIGATION_WRITE_TOKEN || env.NAVIGATION_WRITE_TOKEN.length < 8) {
-    return jsonResponse({ error: "Cloudflare navigation password is not configured." }, 503);
-  }
-  if (!isAuthorized(request, env.NAVIGATION_WRITE_TOKEN)) {
-    return jsonResponse({ error: "A valid navigation password is required." }, 401);
   }
 
   const saved = await env.NAVIGATION_DB
@@ -90,10 +83,10 @@ export async function onRequestPut({ request, env }) {
   if (!env.NAVIGATION_DB) {
     return jsonResponse({ error: "Cloudflare D1 binding NAVIGATION_DB is not configured." }, 503);
   }
-  if (!env.NAVIGATION_WRITE_TOKEN || env.NAVIGATION_WRITE_TOKEN.length < 8) {
+  if (!env.NAVIGATION_WRITE_PASSWORD || env.NAVIGATION_WRITE_PASSWORD.length < 8) {
     return jsonResponse({ error: "Cloudflare navigation password is not configured." }, 503);
   }
-  if (!isAuthorized(request, env.NAVIGATION_WRITE_TOKEN)) {
+  if (!checkPassword(request, env.NAVIGATION_WRITE_PASSWORD)) {
     return jsonResponse({ error: "A valid navigation password is required." }, 401);
   }
   if (Number(request.headers.get("content-length") || 0) > MAX_PAYLOAD_BYTES) {
