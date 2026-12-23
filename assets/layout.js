@@ -1054,9 +1054,11 @@
   };
 
   repair(document);
-  const appRoot = document.querySelector("#root") || document.documentElement;
-  new MutationObserver(() => repair(document)).observe(appRoot, {
-    childList: true,
-    subtree: true,
-  });
+  const content = document.querySelector("#root .group-content");
+  if (content) {
+    new MutationObserver(() => repair(document)).observe(content, {
+      childList: true,
+      subtree: true,
+    });
+  }
 })();
