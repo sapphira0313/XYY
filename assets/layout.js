@@ -293,25 +293,6 @@
     ["bing", "必应"],
     ["duckduckgo", "DuckDuckGo"],
   ];
-  const searchEngineDomains = {
-    百度: "www.baidu.com",
-    Google: "www.google.com",
-    必应: "www.bing.com",
-    DuckDuckGo: "duckduckgo.com",
-  };
-  const iconifyAliases = {
-    "Google 翻译": "googletranslate",
-    "微软 ToDo": "microsoft",
-    "谷歌文档": "googledocs",
-    "企业微信文档": "wechat",
-    "网易邮箱": "netease",
-    ChatGPT: "openai",
-    Claude: "claude",
-    Gemini: "googlegemini",
-    Llama: "meta",
-    "X(Twitter)": "x",
-  };
-
   const fallback = (name) => {
     const text = String(name || "鸟")
       .replace(/\s+/g, "")
@@ -326,40 +307,16 @@
 
   const iconSources = (img) => {
     const site = img.closest(".nav-item");
-    const name = img.alt || site?.querySelector(".nav-name")?.textContent || "site";
     const customIcon = normalizeIconUrl(img.dataset.customIcon || "");
-    let domain = "";
-    let host = "";
+    let officialFavicon = "";
     try {
-      host = new URL(site?.href || "").hostname.replace(/^www\./, "");
-      const labels = host.split(".");
-      const multipartSuffixes = ["co.uk", "com.cn", "com.au", "co.jp", "com.br"];
-      const suffix = labels.slice(-2).join(".");
-      domain = labels.slice(-(multipartSuffixes.includes(suffix) ? 3 : 2), -1)[0] || "";
+      const siteUrl = new URL(site?.href || "");
+      officialFavicon = `${siteUrl.origin}/favicon.ico`;
     } catch {
-      domain = "";
+      officialFavicon = "";
     }
 
-    const slug = (iconifyAliases[name] || domain || name)
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    const officialFavicon = host
-      ? `${new URL(site.href).origin}/favicon.ico`
-      : "";
-    if (customIcon) {
-      return [
-        customIcon,
-        officialFavicon,
-        `https://thesvg.org/icons/${slug}/default.svg`,
-        `https://www.google.com/s2/favicons?domain=${host}&sz=64`,
-      ].filter(Boolean);
-    }
-    return [
-      officialFavicon,
-      `https://thesvg.org/icons/${slug}/default.svg`,
-      `https://www.google.com/s2/favicons?domain=${host}&sz=64`,
-    ].filter(Boolean);
+    return [customIcon, officialFavicon].filter(Boolean);
   };
 
   const refreshIconSources = (img) => {
@@ -789,17 +746,6 @@
       if (img.classList.contains("engine-icon-img")) {
         event.stopImmediatePropagation();
         if (img.src.startsWith("data:image/svg+xml")) return;
-        if (!img.src.includes("google.com/s2/favicons")) {
-          const label = img.alt ||
-            img.closest(".search-engine-icon")?.getAttribute("aria-label")
-              ?.replace("切换搜索引擎，当前为 ", "") ||
-            "";
-          const domain = searchEngineDomains[label];
-          if (domain) {
-            img.src = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
-            return;
-          }
-        }
         img.src = fallback(img.alt || "搜");
         return;
       }
