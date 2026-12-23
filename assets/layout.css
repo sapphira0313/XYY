@@ -419,6 +419,13 @@ body {
   background: #f5f6ff;
 }
 
+.side-nav .navigation-add-site {
+  display: block;
+  width: calc(100% - 24px);
+  min-height: 38px;
+  margin: 8px 12px 0;
+}
+
 .group-content {
   width: 100%;
 }
@@ -799,6 +806,7 @@ body {
     min-height: 44px;
   }
 
+  .side-nav .navigation-add-site,
   .side-nav .navigation-add-group {
     flex: 0 0 auto;
     width: auto;

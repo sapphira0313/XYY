@@ -903,15 +903,10 @@
         addGroupButton = makeIconButton("+ 新增分组", "navigation-add-group", () => openEditor("new-section"));
         navigation.after(addGroupButton);
       }
-    }
 
-    const topSection = root.querySelector(".top-section");
-    if (topSection) {
-      let toolbar = topSection.querySelector(".navigation-toolbar");
-      if (!toolbar) {
-        toolbar = document.createElement("div");
-        toolbar.className = "navigation-toolbar";
-        const button = makeIconButton("+ 添加图标", "navigation-add-site", () => {
+      let addSiteButton = root.querySelector(".navigation-add-site");
+      if (!addSiteButton) {
+        addSiteButton = makeIconButton("+ 添加图标", "navigation-add-site", () => {
           const availableSections = sections.filter(([id]) =>
             !removedSections.includes(id) && !edits.deletedSections.includes(id)
           );
@@ -921,7 +916,16 @@
           }
           openEditor("new-site");
         });
-        toolbar.append(button);
+      }
+      addGroupButton.before(addSiteButton);
+    }
+
+    const topSection = root.querySelector(".top-section");
+    if (topSection) {
+      let toolbar = topSection.querySelector(".navigation-toolbar");
+      if (!toolbar) {
+        toolbar = document.createElement("div");
+        toolbar.className = "navigation-toolbar";
         topSection.append(toolbar);
       }
       let status = toolbar.querySelector(".navigation-cloud-status");
