@@ -204,9 +204,9 @@
     cloudStatus = { state, message };
     const status = document.querySelector(".navigation-cloud-status");
     if (!status) return;
-    status.dataset.state = state;
-    status.textContent = message;
-    status.title = message;
+    if (status.dataset.state !== state) status.dataset.state = state;
+    if (status.textContent !== message) status.textContent = message;
+    if (status.title !== message) status.title = message;
   };
   const getNavigationPassword = () => {
     let token = sessionStorage.getItem(writeTokenStorageKey);
@@ -1054,7 +1054,8 @@
   };
 
   repair(document);
-  new MutationObserver(() => repair(document)).observe(document.documentElement, {
+  const appRoot = document.querySelector("#root") || document.documentElement;
+  new MutationObserver(() => repair(document)).observe(appRoot, {
     childList: true,
     subtree: true,
   });
